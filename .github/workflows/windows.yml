@@ -54,11 +54,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: NothingX
       - run: sha256sum NothingX.exe > SHA256SUMS.txt
-      - run: gh release create "$GITHUB_REF_NAME" NothingX.exe SHA256SUMS.txt --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" NothingX.exe SHA256SUMS.txt --title "Nothing X for Windows $GITHUB_REF_NAME" --notes-file .github/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -7,6 +7,8 @@ earbuds directly over Bluetooth: no account, no internet, no telemetry.
 > **Early version.** The Bluetooth part has not been tried on real earbuds yet.
 > See [Testing on real earbuds](#testing-on-real-earbuds).
 
+**[Download NothingX.exe](https://github.com/rahadulx1/NothingX/releases/latest/download/NothingX.exe)** (Windows 10 or 11, 64-bit)
+
 ## Features
 
 - Battery for each bud and the case, with alerts at 20% and 10%
@@ -21,7 +23,7 @@ Each model only shows what it supports. The model list is the Mac app's.
 ## Use
 
 1. Pair and connect the earbuds in **Settings › Bluetooth & devices**.
-2. Run `NothingX.exe` (Windows 10 or 11, 64-bit). It isn't signed, so SmartScreen may
+2. Download and run `NothingX.exe`. There is nothing to install. It isn't signed, so SmartScreen may
    warn: choose **More info › Run anyway**.
 3. Click the tray icon to open the panel; right-click it for options. Windows may hide
    new icons behind the **^** arrow. Drag it out to keep it visible.
