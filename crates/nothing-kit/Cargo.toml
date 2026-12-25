@@ -1,0 +1,6 @@
+[package]
+name = "nothing-kit"
+description = "Nothing / CMF earbud protocol, model table and device controller. No UI, no Bluetooth."
+version.workspace = true
+edition.workspace = true
+license.workspace = true

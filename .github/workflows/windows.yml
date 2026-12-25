@@ -1,0 +1,64 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      # No separate Visual C++ runtime needed.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked -p nothing-x
+      - name: Render every page with simulated earbuds
+        shell: pwsh
+        env:
+          SLINT_BACKEND: winit-software
+        run: |
+          $app = Start-Process target\release\nothing-x.exe -ArgumentList "--snapshot=shots" -PassThru
+          if (-not $app.WaitForExit(120000)) { $app.Kill(); throw "The app did not finish" }
+          if ((Get-ChildItem shots\*.bmp).Count -ne 26) { throw "Pages are missing" }
+      - name: Check that it idles in the tray
+        shell: pwsh
+        run: |
+          $app = Start-Process target\release\nothing-x.exe -ArgumentList "--background" -PassThru
+          Start-Sleep 10
+          $app.Refresh(); $before = $app.TotalProcessorTime.TotalSeconds
+          Start-Sleep 10
+          $app.Refresh(); $used = $app.TotalProcessorTime.TotalSeconds - $before
+          if ($app.HasExited) { throw "The app closed by itself" }
+          $app.Kill()
+          "CPU seconds used in 10 s: $used"
+          if ($used -gt 1) { throw "The app is busy while idle" }
+      - run: Copy-Item target\release\nothing-x.exe NothingX.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NothingX
+          path: |
+            NothingX.exe
+            shots
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NothingX
+      - run: sha256sum NothingX.exe > SHA256SUMS.txt
+      - run: gh release create "$GITHUB_REF_NAME" NothingX.exe SHA256SUMS.txt --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -1,0 +1,1429 @@
+import {
+    Theme, Icon, Label, Small, Press, Spinner, Card, Caption, Separator, RowIcon, IconButton, PillButton,
+    Switch, SwitchRow, NavRow, Choice, Segmented, StepSlider, Tip, SelectRow
+} from "widgets.slint";
+
+export { Theme, Choice }
+
+export enum Page { main, quick, spatial, dual, equalizer, controls, ear-tip, settings }
+export enum Link { disconnected, connecting, connected }
+export enum TipState { idle, running, finished, failed }
+
+export struct BatteryCell {
+    /// -1 when unknown.
+    level: int,
+    charging: bool,
+    low: bool,
+    /// The filled part of the gauge; recolored by the UI.
+    arc: image,
+}
+
+export struct ToggleTile {
+    supported: bool,
+    known: bool,
+    on: bool,
+    pending: bool,
+}
+
+export struct PairedRow { name: string, address: string, linking: bool }
+
+export struct DualRow {
+    name: string,
+    status: string,
+    /// 0 laptop, 1 phone, 2 tablet, 3 watch, 4 TV, 5 desktop, 6 other
+    kind: int,
+    connected: bool,
+    is-self: bool,
+    busy: bool,
+    can-act: bool,
+}
+
+export struct GestureRow {
+    kind: int,
+    label: string,
+    value: string,
+    choice: int,
+    pending: bool,
+    known: bool,
+    options: [Choice],
+    cycles: bool,
+    anc: bool,
+    transparency: bool,
+    off: bool,
+}
+
+export struct SavedRow { name: string, summary: string, selected: bool }
+
+/// What to show; filled in by Rust.
+export global State {
+    in-out property <Page> page: Page.main;
+    in property <Link> link;
+    in property <string> device-name;
+    in property <string> version;
+    in property <bool> recognized: true;
+    in property <[PairedRow]> paired;
+
+    in property <bool> headphones;
+    /// Find Buds plays left and right separately.
+    in property <bool> has-sides: true;
+    in property <BatteryCell> left;
+    in property <BatteryCell> right;
+    in property <BatteryCell> case;
+    in property <BatteryCell> single;
+
+    /// 0 noise cancellation, 1 transparency, 2 off, -1 unknown
+    in property <int> noise-mode: -1;
+    in property <bool> transparency: true;
+    in property <[Choice]> strengths;
+    in property <int> strength: -1;
+    in property <bool> noise-pending;
+
+    in property <int> bass-levels;
+    in property <bool> bass-known;
+    in property <bool> bass-on;
+    in property <int> bass-level: 1;
+    in property <bool> bass-pending;
+
+    in property <ToggleTile> in-ear;
+    in property <ToggleTile> low-latency;
+    in property <ToggleTile> personal-sound;
+    in property <ToggleTile> spatial;
+    in property <ToggleTile> dual;
+    in property <string> spatial-label;
+    in property <[Choice]> spatial-modes;
+    in property <int> spatial-mode: -1;
+    in property <string> dual-label;
+    in property <string> dual-count;
+    in property <[DualRow]> dual-devices;
+    in property <string> quick-summary;
+
+    in property <[Choice]> eq-presets;
+    in property <int> eq-preset: -1;
+    in property <string> eq-label;
+    in property <bool> eq-pending;
+    in property <bool> eq-has-custom;
+    in property <bool> eq-custom;
+    in property <int> bass;
+    in property <int> mid;
+    in property <int> treble;
+    in property <image> curve-line;
+    in property <image> curve-fill;
+    in property <[SavedRow]> saved;
+
+    in property <bool> has-gestures;
+    /// 0 left, 1 right
+    in-out property <int> side;
+    in property <[GestureRow]> gestures;
+
+    in property <bool> ear-tip-supported;
+    in property <TipState> ear-tip;
+    in property <float> ear-tip-progress;
+    in property <string> ear-tip-status;
+    /// 0 good, 1 poor, 2 not in ear
+    in property <int> ear-tip-left;
+    in property <int> ear-tip-right;
+
+    /// 0 none, 1 left, 2 right, 3 all
+    in property <int> ringing;
+
+    in property <string> firmware;
+    in property <string> serial;
+    in property <string> address;
+
+    /// 0 icon only, 1 average, 2 lowest
+    in property <int> tray-battery;
+    in property <bool> alerts;
+    in property <bool> system-accent;
+    in property <bool> autostart;
+}
+
+export global Actions {
+    callback content-height(length);
+    callback hide();
+    callback quit();
+    callback open-bluetooth-settings();
+    callback connect-paired(string);
+    callback copy(string);
+    callback opened(Page);
+
+    callback noise-mode(int);
+    callback strength(int);
+    callback bass-on(bool);
+    callback bass-level(int);
+    /// 0 in-ear, 1 low latency, 2 Personal Sound
+    callback toggle(int);
+    callback toggle-spatial();
+    callback spatial(int);
+    callback toggle-dual();
+    callback dual-device(int);
+    callback eq-preset(int);
+    callback custom-eq(int, int, int);
+    callback apply-saved(int);
+    callback save-eq(string);
+    callback update-saved(int);
+    callback rename-saved(int, string);
+    callback delete-saved(int);
+    callback gesture(int, int, int);
+    /// side, gesture, then the mode to flip: 0 cancellation, 1 transparency, 2 off
+    callback gesture-cycle(int, int, int);
+    /// 1 left, 2 right, 3 all; again to stop
+    callback ring(int);
+    callback start-ear-tip();
+    callback reset-ear-tip();
+
+    callback tray-battery(int);
+    callback toggle-alerts();
+    callback toggle-system-accent();
+    callback toggle-autostart();
+}
+
+global Nav {
+    public pure function parent(page: Page) -> Page {
+        page == Page.spatial || page == Page.dual || page == Page.ear-tip ? Page.quick : Page.main
+    }
+    public function go(page: Page) {
+        if (State.page == Page.ear-tip && page != Page.ear-tip) { Actions.reset-ear-tip(); }
+        State.page = page;
+        Actions.opened(page);
+    }
+    public function back() {
+        if (State.page == Page.main) { Actions.hide(); } else { go(parent(State.page)); }
+    }
+}
+
+component PageHeader inherits HorizontalLayout {
+    in property <string> title;
+    padding: 12px;
+    padding-bottom: 6px;
+    spacing: 10px;
+    IconButton {
+        label: "Back";
+        icon: @image-url("icons/chevron-left.svg");
+        clicked => { Nav.back(); }
+    }
+    Label { text: root.title; font-size: 15px; font-weight: 600; horizontal-stretch: 1; }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: 8px;
+            @children
+        }
+    }
+}
+
+component Stack inherits VerticalLayout {
+    padding: 12px;
+    padding-top: 4px;
+    spacing: 10px;
+}
+
+// MARK: Main page
+
+component BatteryTile inherits Press {
+    in property <image> icon;
+    in property <BatteryCell> info;
+    property <color> gauge: info.charging ? Theme.positive : info.low ? Theme.accent : Theme.label;
+    accessible-label: self.label + (info.level < 0 ? " unknown" : " " + info.level + " percent" + (info.charging ? ", charging" : ""));
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Theme.rim;
+    background: self.hover ? Theme.fill-strong : Theme.card;
+    horizontal-stretch: 1;
+    min-width: 60px;
+    VerticalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                Rectangle {
+                    border-radius: 24px;
+                    border-width: 4.5px;
+                    border-color: Theme.track;
+                }
+                if root.info.level > 0: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.info.arc;
+                    colorize: root.gauge;
+                }
+                Icon { size: 21px; source: root.icon; opacity: root.info.level < 0 ? 0.45 : 1; }
+                if root.info.charging: Rectangle {
+                    x: 35px;
+                    y: -3px;
+                    width: 16px;
+                    height: 16px;
+                    border-radius: 8px;
+                    background: Theme.positive;
+                    Icon { size: 9px; source: @image-url("icons/zap.svg"); colorize: white; }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 1px;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 1px;
+                Text {
+                    text: root.info.level < 0 ? "--" : root.info.level;
+                    font-size: 18px;
+                    font-weight: 600;
+                    color: root.info.level < 0 ? Theme.tertiary : root.info.low ? Theme.accent : Theme.label;
+                }
+                Small { text: "%"; vertical-alignment: bottom; }
+            }
+            Small { text: root.label; horizontal-alignment: center; }
+        }
+    }
+}
+
+component NoiseCard inherits Card {
+    in property <bool> live: true;
+    Caption { text: "Noise Control"; icon: @image-url("icons/audio-lines.svg"); }
+    Segmented {
+        icons: true;
+        items: State.transparency ? [
+            { id: 0, label: "Noise Cancel", icon: @image-url("icons/audio-waveform.svg") },
+            { id: 1, label: "Transparency", icon: @image-url("icons/ear.svg") },
+            { id: 2, label: "Off", icon: @image-url("icons/volume-off.svg") },
+        ] : [
+            { id: 0, label: "Noise Cancel", icon: @image-url("icons/audio-waveform.svg") },
+            { id: 2, label: "Off", icon: @image-url("icons/volume-off.svg") },
+        ];
+        selected: State.noise-mode;
+        pending: State.noise-pending;
+        picked(id) => { if (root.live) { Actions.noise-mode(id); } }
+    }
+    if root.live && State.noise-mode == 0 && State.strengths.length > 0: HorizontalLayout {
+        spacing: 10px;
+        Small { text: "Intensity"; font-weight: 500; }
+        Segmented {
+            items: State.strengths;
+            selected: State.strength;
+            pending: State.noise-pending;
+            picked(id) => { Actions.strength(id); }
+        }
+    }
+}
+
+component MainPage inherits VerticalLayout {
+    HorizontalLayout {
+        padding: 14px;
+        padding-bottom: 8px;
+        spacing: 6px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Label {
+                text: State.link == Link.disconnected ? "Nothing X" : State.device-name;
+                font-size: 15px;
+                font-weight: 600;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    if State.link == Link.connecting: Spinner { size: 9px; }
+                    if State.link != Link.connecting: Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 3.5px;
+                        background: State.link == Link.disconnected ? Theme.tertiary
+                            : State.recognized ? Theme.positive : Theme.warning;
+                    }
+                }
+                Small {
+                    horizontal-stretch: 1;
+                    text: State.link == Link.disconnected ? "Not connected"
+                        : State.link == Link.connecting ? "Connecting…"
+                        : State.recognized ? "Connected" : "Unrecognised model";
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 6px;
+                if State.link == Link.connected: IconButton {
+                    label: "Quick Settings";
+                    icon: @image-url("icons/layout-grid.svg");
+                    clicked => { Nav.go(Page.quick); }
+                }
+                IconButton {
+                    label: "Settings";
+                    icon: @image-url("icons/settings.svg");
+                    clicked => { Nav.go(Page.settings); }
+                }
+            }
+        }
+    }
+    Stack {
+        if State.link == Link.connected && !State.recognized: Tip {
+            icon: @image-url("icons/triangle-alert.svg");
+            title: "Limited support";
+            text: "This model isn't recognised yet, so some controls may not work.";
+        }
+
+        if State.link != Link.disconnected: HorizontalLayout {
+            spacing: 8px;
+            if !State.headphones: BatteryTile {
+                label: "Left";
+                icon: @image-url("icons/bud-left.svg");
+                info: State.left;
+                enabled: State.has-gestures;
+                clicked => { State.side = 0; Nav.go(Page.controls); }
+            }
+            if !State.headphones: BatteryTile {
+                label: "Right";
+                icon: @image-url("icons/bud-right.svg");
+                info: State.right;
+                enabled: State.has-gestures;
+                clicked => { State.side = 1; Nav.go(Page.controls); }
+            }
+            if !State.headphones: BatteryTile {
+                label: "Case";
+                icon: @image-url("icons/case.svg");
+                info: State.case;
+                enabled: false;
+            }
+            if State.headphones: BatteryTile {
+                label: "Battery";
+                icon: @image-url("icons/headphones.svg");
+                info: State.single;
+                enabled: false;
+            }
+        }
+
+        if State.link != Link.disconnected: NoiseCard {
+            live: State.link == Link.connected;
+            opacity: self.live ? 1 : 0.45;
+        }
+
+        if State.link == Link.connected && State.bass-levels > 0 && State.bass-known: Card {
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    RowIcon { icon: @image-url("icons/volume-2.svg"); }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 1px;
+                    Label { text: "Bass Enhance"; font-weight: 500; }
+                    Small { text: State.bass-on ? "Level " + State.bass-level + " of " + State.bass-levels : "Off"; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            if State.bass-pending: Spinner { }
+                        }
+                        Switch {
+                            label: "Bass Enhance";
+                            checked: State.bass-on;
+                            clicked => { Actions.bass-on(!State.bass-on); }
+                        }
+                    }
+                }
+            }
+            StepSlider {
+                label: "Bass Enhance level";
+                minimum: 1;
+                maximum: State.bass-levels;
+                value: State.bass-level;
+                ticks: true;
+                opacity: State.bass-on ? 1 : 0.45;
+                picked(level) => { Actions.bass-level(level); }
+            }
+        }
+
+        if State.link == Link.connected: Card {
+            inset: 6px;
+            gap: 0px;
+            if State.eq-presets.length > 0: NavRow {
+                icon: @image-url("icons/sliders-vertical.svg");
+                title: "Equalizer";
+                detail: State.eq-label;
+                clicked => { Nav.go(Page.equalizer); }
+            }
+            if State.has-gestures: NavRow {
+                icon: @image-url("icons/pointer.svg");
+                title: "Controls";
+                detail: "Tap gestures";
+                clicked => { State.side = 0; Nav.go(Page.controls); }
+            }
+            NavRow {
+                icon: @image-url("icons/layout-grid.svg");
+                title: "Quick Settings";
+                detail: State.quick-summary;
+                clicked => { Nav.go(Page.quick); }
+            }
+        }
+
+        if State.link == Link.disconnected: Card {
+            gap: 6px;
+            HorizontalLayout {
+                alignment: center;
+                padding-bottom: 6px;
+                Rectangle {
+                    width: 72px;
+                    height: 72px;
+                    border-radius: 36px;
+                    background: Theme.fill;
+                    Icon { size: 38px; source: @image-url("icons/buds.svg"); opacity: 0.5; }
+                }
+            }
+            Label { text: "No earbuds connected"; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
+            Small {
+                text: "Pair your earbuds in Windows Settings › Bluetooth & devices. They show up here once connected.";
+                font-size: 12px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 6px; }
+            PillButton {
+                primary: true;
+                text: "Open Bluetooth Settings";
+                icon: @image-url("icons/bluetooth.svg");
+                clicked => { Actions.open-bluetooth-settings(); }
+            }
+        }
+        if State.link == Link.disconnected && State.paired.length > 0: Card {
+            inset: 8px;
+            gap: 4px;
+            Caption { indent: 6px; text: "Paired"; icon: @image-url("icons/link.svg"); }
+            for buds in State.paired: HorizontalLayout {
+                height: 42px;
+                padding-left: 6px;
+                padding-right: 6px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    RowIcon { icon: @image-url("icons/buds.svg"); }
+                }
+                Label { text: buds.name; horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    if buds.linking: Spinner { }
+                    if !buds.linking: PillButton {
+                        text: "Connect";
+                        clicked => { Actions.connect-paired(buds.address); }
+                    }
+                }
+            }
+        }
+        if State.link != Link.connected: Tip {
+            icon: @image-url("icons/smartphone.svg");
+            title: State.link == Link.connecting ? "Taking a while?" : "Phone app open?";
+            text: "Close the Nothing X or CMF app on your phone. The earbuds accept one controller at a time.";
+        }
+    }
+}
+
+// MARK: Quick Settings
+
+component Tile inherits Rectangle {
+    in property <image> icon;
+    in property <string> name;
+    in property <string> detail;
+    in property <bool> on;
+    in property <bool> pending;
+    in property <bool> more;
+    callback clicked;
+    callback open;
+    height: 92px;
+    horizontal-stretch: 1;
+    // Both columns keep the same width whatever their text.
+    preferred-width: 100px;
+    min-width: 100px;
+
+    Press {
+        label: root.name + ", " + root.detail;
+        checkable: true;
+        checked: root.on;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Theme.rim;
+        background: self.hover ? Theme.fill-strong : Theme.card;
+        opacity: root.pending ? 0.55 : 1;
+        clicked => { if (!root.pending) { root.clicked(); } }
+        VerticalLayout {
+            padding: 12px;
+            HorizontalLayout {
+                alignment: start;
+                Rectangle {
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 15px;
+                    background: root.on ? Theme.accent-fill : Theme.fill-strong;
+                    animate background { duration: 150ms; }
+                    Icon { source: root.icon; colorize: root.on ? white : Theme.label; }
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+            Label { text: root.name; font-size: 12px; font-weight: 600; }
+            Small { text: root.detail; overflow: elide; }
+        }
+    }
+    if root.pending: Spinner { x: parent.width - 26px; y: 14px; }
+    if !root.pending && root.more: Press {
+        x: parent.width - 34px;
+        y: 8px;
+        width: 26px;
+        height: 26px;
+        border-radius: 13px;
+        label: root.name + " options";
+        background: self.hover ? Theme.fill-strong : Theme.fill;
+        clicked => { root.open(); }
+        Icon { size: 12px; source: @image-url("icons/chevron-right.svg"); colorize: Theme.secondary; }
+    }
+}
+
+component ToggleTileView inherits Tile {
+    in property <ToggleTile> info;
+    on: info.on;
+    pending: info.pending;
+    detail: !info.known ? "—" : info.on ? "On" : "Off";
+}
+
+component InfoRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    property <bool> copied;
+    spacing: 8px;
+    Small { text: root.name; horizontal-stretch: 1; }
+    if root.copied: Small { text: "Copied"; color: Theme.positive; }
+    Timer {
+        interval: 1.2s;
+        running: root.copied;
+        triggered => { root.copied = false; }
+    }
+    Press {
+        label: "Copy " + root.name + " " + root.value;
+        clicked => { Actions.copy(root.value); root.copied = true; }
+        HorizontalLayout {
+            Small { text: root.value; color: Theme.label; font-weight: 500; }
+        }
+    }
+}
+
+component QuickPage inherits VerticalLayout {
+    property <bool> find-open;
+    PageHeader { title: "Quick Settings"; }
+    Stack {
+        // Two columns; unsupported tiles are left out, so rows are laid out by index.
+        tiles := Rectangle {
+            property <length> cell: (self.width - 8px) / 2;
+            property <int> n1: State.in-ear.supported ? 1 : 0;
+            property <int> n2: n1 + (State.low-latency.supported ? 1 : 0);
+            property <int> n3: n2 + (State.personal-sound.supported ? 1 : 0);
+            property <int> n4: n3 + (State.spatial.supported ? 1 : 0);
+            property <int> n5: n4 + (State.dual.supported ? 1 : 0);
+            pure function tx(i: int) -> length { mod(i, 2) * (cell + 8px) }
+            pure function ty(i: int) -> length { floor(i / 2) * 100px }
+            height: floor(n5 / 2) * 100px + 92px;
+
+            if State.in-ear.supported: ToggleTileView {
+                x: 0px; y: 0px; width: tiles.cell;
+                icon: @image-url("icons/ear.svg");
+                name: "In-Ear Detection";
+                info: State.in-ear;
+                clicked => { Actions.toggle(0); }
+            }
+            if State.low-latency.supported: ToggleTileView {
+                x: tiles.tx(tiles.n1); y: tiles.ty(tiles.n1); width: tiles.cell;
+                icon: @image-url("icons/gamepad-2.svg");
+                name: "Low Latency";
+                info: State.low-latency;
+                clicked => { Actions.toggle(1); }
+            }
+            if State.personal-sound.supported: ToggleTileView {
+                x: tiles.tx(tiles.n2); y: tiles.ty(tiles.n2); width: tiles.cell;
+                icon: @image-url("icons/user-round.svg");
+                name: "Personal Sound";
+                info: State.personal-sound;
+                clicked => { Actions.toggle(2); }
+            }
+            if State.spatial.supported: ToggleTileView {
+                x: tiles.tx(tiles.n3); y: tiles.ty(tiles.n3); width: tiles.cell;
+                icon: @image-url("icons/radio.svg");
+                name: "Spatial Audio";
+                info: State.spatial;
+                detail: State.spatial-label;
+                more: State.spatial-modes.length > 2;
+                clicked => { Actions.toggle-spatial(); }
+                open => { Nav.go(Page.spatial); }
+            }
+            if State.dual.supported: ToggleTileView {
+                x: tiles.tx(tiles.n4); y: tiles.ty(tiles.n4); width: tiles.cell;
+                icon: @image-url("icons/monitor-smartphone.svg");
+                name: "Dual Connection";
+                info: State.dual;
+                detail: State.dual-label;
+                more: State.dual.on;
+                clicked => { Actions.toggle-dual(); }
+                open => { Nav.go(Page.dual); }
+            }
+            Tile {
+                x: tiles.tx(tiles.n5); y: tiles.ty(tiles.n5); width: tiles.cell;
+                icon: State.ringing != 0 ? @image-url("icons/volume-2.svg") : @image-url("icons/search.svg");
+                name: State.headphones ? "Find Headphones" : "Find Buds";
+                detail: State.ringing == 0 ? "Play sound" : State.ringing == 1 ? "Playing left"
+                    : State.ringing == 2 ? "Playing right" : "Playing… click to stop";
+                on: State.ringing != 0;
+                clicked => {
+                    if (State.has-sides) { root.find-open = !root.find-open; } else { Actions.ring(3); }
+                }
+            }
+        }
+
+        if State.has-sides && (root.find-open || State.ringing != 0): Card {
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Icon { size: 14px; source: @image-url("icons/triangle-alert.svg"); colorize: Theme.warning; }
+                }
+                Small { text: "The sound is loud. Take the earbuds out first."; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                for side in [1, 2]: PillButton {
+                    property <bool> active: State.ringing == side;
+                    horizontal-stretch: 1;
+                    primary: active;
+                    text: active ? "Stop" : side == 1 ? "Play Left" : "Play Right";
+                    icon: active ? @image-url("icons/square.svg") : @image-url("icons/play.svg");
+                    clicked => { Actions.ring(side); }
+                }
+            }
+        }
+
+        if State.ear-tip-supported: Card {
+            inset: 6px;
+            NavRow {
+                icon: @image-url("icons/circle-dot.svg");
+                title: "Ear Tip Fit Test";
+                detail: "Check your seal";
+                clicked => { Nav.go(Page.ear-tip); }
+            }
+        }
+
+        Card {
+            gap: 8px;
+            Caption { text: "Device"; icon: @image-url("icons/info.svg"); }
+            if State.firmware != "": InfoRow { name: "Firmware"; value: State.firmware; }
+            if State.serial != "": InfoRow { name: "Serial"; value: State.serial; }
+            if State.address != "": InfoRow { name: "Bluetooth"; value: State.address; }
+        }
+    }
+}
+
+component SpatialPage inherits VerticalLayout {
+    PageHeader {
+        title: "Spatial Audio";
+        Switch {
+            label: "Spatial Audio";
+            checked: State.spatial.on;
+            enabled: State.spatial.known && !State.spatial.pending;
+            clicked => { Actions.toggle-spatial(); }
+        }
+    }
+    Stack {
+        Card {
+            inset: 6px;
+            gap: 2px;
+            for mode in State.spatial-modes: SelectRow {
+                text: mode.label;
+                selected: mode.id == State.spatial-mode;
+                pending: self.selected && State.spatial.pending;
+                clicked => { Actions.spatial(mode.id); }
+            }
+        }
+        Small {
+            text: "Spatial Audio places sound around you for a wider, more immersive stage.";
+            wrap: word-wrap;
+        }
+    }
+}
+
+component DualPage inherits VerticalLayout {
+    PageHeader {
+        title: "Dual Connection";
+        VerticalLayout {
+            alignment: center;
+            if State.dual.pending: Spinner { }
+        }
+        Switch {
+            label: "Dual Connection";
+            checked: State.dual.on;
+            enabled: State.dual.known && !State.dual.pending;
+            clicked => { Actions.toggle-dual(); }
+        }
+    }
+    Stack {
+        if State.dual.on: Card {
+            inset: 8px;
+            gap: 2px;
+            Caption {
+                indent: 6px;
+                text: "Devices";
+                trailing: State.dual-count;
+                icon: @image-url("icons/monitor-smartphone.svg");
+            }
+            for device[i] in State.dual-devices: HorizontalLayout {
+                height: 48px;
+                padding-left: 6px;
+                padding-right: 6px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    RowIcon {
+                        icon: device.kind == 0 ? @image-url("icons/laptop.svg")
+                            : device.kind == 1 ? @image-url("icons/smartphone.svg")
+                            : device.kind == 2 ? @image-url("icons/tablet.svg")
+                            : device.kind == 3 ? @image-url("icons/watch.svg")
+                            : device.kind == 4 ? @image-url("icons/tv.svg")
+                            : device.kind == 5 ? @image-url("icons/monitor.svg")
+                            : @image-url("icons/radio.svg");
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 1px;
+                    Label { text: device.name; }
+                    Small { text: device.status; color: device.connected ? Theme.positive : Theme.secondary; overflow: elide; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    if device.busy: Spinner { }
+                    if !device.busy && !device.is-self: PillButton {
+                        text: device.connected ? "Disconnect" : "Connect";
+                        enabled: device.can-act;
+                        clicked => { Actions.dual-device(i); }
+                    }
+                }
+            }
+            if State.dual-devices.length == 0: HorizontalLayout {
+                padding: 8px;
+                spacing: 8px;
+                Spinner { }
+                Small { text: "Loading remembered devices…"; horizontal-stretch: 1; }
+            }
+        }
+        Tip {
+            text: State.dual.on ? "Up to two devices at once. Disconnect one to connect another."
+                : "Turn on Dual Connection to keep the earbuds connected to two devices at once.";
+        }
+    }
+}
+
+// MARK: Equalizer
+
+component BandRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <int> value;
+    callback picked(int);
+    spacing: 10px;
+    Label { text: root.name; font-size: 12px; width: 42px; }
+    StepSlider {
+        horizontal-stretch: 1;
+        label: root.name;
+        minimum: -6;
+        maximum: 6;
+        origin: 0;
+        value: root.value;
+        live: true;
+        picked(v) => { root.picked(v); }
+    }
+    Small {
+        width: 38px;
+        horizontal-alignment: right;
+        text: (root.value > 0 ? "+" : root.value < 0 ? "−" : "") + abs(root.value) + " dB";
+        color: root.value == 0 ? Theme.secondary : Theme.label;
+    }
+}
+
+component Curve inherits Rectangle {
+    // The images are drawn in a 280 x 84 box; keep in step with art.rs.
+    height: 98px;
+    property <length> plot: 84px;
+    property <length> middle: plot / 2;
+    property <length> six: middle * 6 / 7;
+    for y in [root.middle - root.six, root.middle, root.middle + root.six]: Rectangle {
+        y: y;
+        height: 1px;
+        background: y == root.middle ? Theme.tertiary.with-alpha(0.5) : Theme.rim;
+    }
+    // log10(f / 20) / 3 for 100 Hz, 1 kHz and 10 kHz
+    for mark in [{ x: 0.233, t: "100" }, { x: 0.566, t: "1k" }, { x: 0.9, t: "10k" }]: Rectangle {
+        x: parent.width * mark.x;
+        y: 0px;
+        width: 1px;
+        height: root.plot;
+        background: Theme.rim;
+        Small { x: 3px; y: root.plot; font-size: 9px; text: mark.t; }
+    }
+    Image {
+        y: 0px;
+        width: 100%;
+        height: root.plot;
+        image-fit: fill;
+        source: State.curve-fill;
+        colorize: Theme.accent.with-alpha(0.16);
+    }
+    Image {
+        y: 0px;
+        width: 100%;
+        height: root.plot;
+        image-fit: fill;
+        source: State.curve-line;
+        colorize: Theme.accent;
+    }
+}
+
+/// Inline name field with Save and Cancel.
+component NameField inherits HorizontalLayout {
+    in property <string> initial;
+    callback done(string);
+    callback cancel;
+    height: 34px;
+    spacing: 6px;
+    Rectangle {
+        horizontal-stretch: 1;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.accent;
+        background: Theme.fill;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            input := TextInput {
+                single-line: true;
+                font-size: 13px;
+                color: Theme.label;
+                vertical-alignment: center;
+                accessible-label: "Preset name";
+                accepted => { root.done(self.text); }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) { root.cancel(); return accept; }
+                    reject
+                }
+            }
+        }
+        if input.text == "": Small { x: 11px; font-size: 13px; text: "e.g. Commute"; color: Theme.tertiary; }
+    }
+    PillButton { text: "Save"; primary: true; enabled: input.text != ""; clicked => { root.done(input.text); } }
+    IconButton { label: "Cancel"; icon: @image-url("icons/circle-x.svg"); clicked => { root.cancel(); } }
+    init => {
+        input.text = root.initial;
+        input.focus();
+        input.select-all();
+    }
+}
+
+component SavedCard inherits Card {
+    /// Row whose options are showing, or -1.
+    property <int> open: -1;
+    property <bool> renaming;
+    property <bool> adding;
+    callback refocus;
+    inset: 8px;
+    gap: 2px;
+    Caption { indent: 6px; text: "Saved Presets"; icon: @image-url("icons/bookmark.svg"); }
+    if State.saved.length == 0: HorizontalLayout {
+        padding: 6px;
+        Small { text: "Choose Custom, shape the sound, then save it here."; color: Theme.tertiary; wrap: word-wrap; }
+    }
+    for saved[i] in State.saved: VerticalLayout {
+        spacing: 4px;
+        if root.open == i && root.renaming: NameField {
+            initial: saved.name;
+            done(name) => { root.open = -1; root.refocus(); Actions.rename-saved(i, name); }
+            cancel => { root.open = -1; root.refocus(); }
+        }
+        if !(root.open == i && root.renaming): HorizontalLayout {
+            SelectRow {
+                horizontal-stretch: 1;
+                text: saved.name;
+                detail: saved.summary;
+                selected: saved.selected;
+                clicked => { Actions.apply-saved(i); }
+            }
+            Press {
+                width: 32px;
+                label: saved.name + " options";
+                border-radius: 10px;
+                background: self.hover || root.open == i ? Theme.fill : transparent;
+                clicked => { root.renaming = false; root.open = root.open == i ? -1 : i; }
+                Icon { size: 14px; source: @image-url("icons/ellipsis.svg"); colorize: Theme.secondary; }
+            }
+        }
+        if root.open == i && !root.renaming: HorizontalLayout {
+            spacing: 6px;
+            padding-bottom: 6px;
+            if State.eq-custom && !saved.selected: PillButton {
+                text: "Update";
+                clicked => { root.open = -1; Actions.update-saved(i); }
+            }
+            PillButton { text: "Rename"; clicked => { root.renaming = true; } }
+            PillButton { text: "Delete"; clicked => { root.open = -1; Actions.delete-saved(i); } }
+        }
+    }
+    if root.adding: NameField {
+        done(name) => { root.adding = false; root.refocus(); Actions.save-eq(name); }
+        cancel => { root.adding = false; root.refocus(); }
+    }
+    if !root.adding: Press {
+        height: 32px;
+        border-radius: 10px;
+        label: "Save Current";
+        enabled: State.eq-custom;
+        opacity: self.enabled ? 1 : 0.45;
+        background: self.hover ? Theme.fill : transparent;
+        clicked => { root.open = -1; root.adding = true; }
+        HorizontalLayout {
+            padding-left: 10px;
+            spacing: 8px;
+            VerticalLayout { alignment: center; Icon { size: 14px; source: @image-url("icons/circle-plus.svg"); } }
+            Label { text: "Save Current…"; horizontal-stretch: 1; }
+        }
+    }
+}
+
+component EqualizerPage inherits VerticalLayout {
+    callback refocus;
+    PageHeader {
+        title: "Equalizer";
+        if State.eq-pending: Spinner { }
+    }
+    Stack {
+        Card {
+            Caption { text: "Presets"; icon: @image-url("icons/sliders-vertical.svg"); }
+            grid := Rectangle {
+                property <length> cell: (self.width - 6px) / 2;
+                height: ceil(State.eq-presets.length / 2) * 36px - 6px;
+                for preset[i] in State.eq-presets: PillButton {
+                    property <bool> current: preset.id == State.eq-preset;
+                    x: mod(i, 2) * (grid.cell + 6px);
+                    y: floor(i / 2) * 36px;
+                    width: grid.cell;
+                    text: preset.label;
+                    primary: current;
+                    checkable: true;
+                    checked: current;
+                    clicked => { Actions.eq-preset(preset.id); }
+                }
+            }
+        }
+        if State.eq-custom: Card {
+            gap: 8px;
+            Caption { text: "Custom"; trailing: "−6 to +6 dB"; icon: @image-url("icons/audio-waveform.svg"); }
+            Curve { }
+            BandRow { name: "Bass"; value: State.bass; picked(v) => { Actions.custom-eq(v, State.mid, State.treble); } }
+            BandRow { name: "Mid"; value: State.mid; picked(v) => { Actions.custom-eq(State.bass, v, State.treble); } }
+            BandRow { name: "Treble"; value: State.treble; picked(v) => { Actions.custom-eq(State.bass, State.mid, v); } }
+            HorizontalLayout {
+                alignment: end;
+                PillButton {
+                    text: "Reset";
+                    enabled: State.bass != 0 || State.mid != 0 || State.treble != 0;
+                    clicked => { Actions.custom-eq(0, 0, 0); }
+                }
+            }
+        }
+        if State.eq-has-custom: SavedCard { refocus => { root.refocus(); } }
+    }
+}
+
+// MARK: Controls
+
+component CheckRow inherits Press {
+    in property <string> text;
+    label: text;
+    checkable: true;
+    height: 26px;
+    opacity: self.enabled ? 1 : 0.55;
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                background: root.checked ? Theme.accent-fill : Theme.track;
+                if root.checked: Icon { size: 11px; source: @image-url("icons/check.svg"); colorize: white; }
+            }
+        }
+        Label { text: root.text; font-size: 12px; horizontal-stretch: 1; }
+    }
+}
+
+component ControlsPage inherits VerticalLayout {
+    /// Gesture whose choices are showing, or -1.
+    property <int> open: -1;
+    PageHeader { title: "Controls"; }
+    Stack {
+        Segmented {
+            items: [{ id: 0, label: "Left" }, { id: 1, label: "Right" }];
+            selected: State.side;
+            picked(side) => { root.open = -1; State.side = side; Nav.go(Page.controls); }
+        }
+        Card {
+            inset: 6px;
+            gap: 0px;
+            for row[i] in State.gestures: VerticalLayout {
+                if i > 0: Separator { }
+                Press {
+                    height: 44px;
+                    label: row.label + ", " + row.value;
+                    enabled: row.known && !row.pending;
+                    border-radius: 10px;
+                    background: self.hover ? Theme.fill : transparent;
+                    clicked => { root.open = root.open == row.kind ? -1 : row.kind; }
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 10px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            RowIcon {
+                                icon: row.kind == 7 || row.kind == 9 ? @image-url("icons/hand.svg") : @image-url("icons/pointer.svg");
+                            }
+                        }
+                        Label { text: row.label; overflow: clip; }
+                        Small { text: row.value; horizontal-alignment: right; overflow: elide; horizontal-stretch: 1; }
+                        VerticalLayout {
+                            alignment: center;
+                            if row.pending: Spinner { }
+                            if !row.pending: Icon {
+                                size: 12px;
+                                source: @image-url("icons/chevron-right.svg");
+                                colorize: Theme.tertiary;
+                                transform-rotation: root.open == row.kind ? 90deg : 0deg;
+                            }
+                        }
+                    }
+                }
+                if root.open == row.kind: VerticalLayout {
+                    padding-left: 34px;
+                    padding-bottom: 6px;
+                    for option in row.options: SelectRow {
+                        text: option.label;
+                        selected: option.id == row.choice;
+                        clicked => {
+                            root.open = -1;
+                            Actions.gesture(State.side, row.kind, option.id);
+                        }
+                    }
+                }
+                if row.cycles: HorizontalLayout {
+                    padding-left: 44px;
+                    padding-right: 8px;
+                    padding-bottom: 8px;
+                    modes := Rectangle {
+                        property <bool> at-minimum: (row.anc ? 1 : 0) + (row.transparency ? 1 : 0) + (row.off ? 1 : 0) <= 2;
+                        horizontal-stretch: 1;
+                        border-radius: 12px;
+                        background: Theme.fill;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 2px;
+                            Small { text: "Cycles through (at least two)"; font-weight: 500; }
+                            CheckRow {
+                                text: "Noise Cancellation";
+                                checked: row.anc;
+                                enabled: !(row.anc && modes.at-minimum);
+                                clicked => { Actions.gesture-cycle(State.side, row.kind, 0); }
+                            }
+                            CheckRow {
+                                text: "Transparency";
+                                checked: row.transparency;
+                                enabled: !(row.transparency && modes.at-minimum);
+                                clicked => { Actions.gesture-cycle(State.side, row.kind, 1); }
+                            }
+                            CheckRow {
+                                text: "Off";
+                                checked: row.off;
+                                enabled: !(row.off && modes.at-minimum);
+                                clicked => { Actions.gesture-cycle(State.side, row.kind, 2); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Small { text: "Changes apply to the " + (State.side == 0 ? "left" : "right") + " earbud only."; }
+    }
+}
+
+// MARK: Ear tip fit test
+
+component BigBuds inherits HorizontalLayout {
+    in property <float> strength: 1;
+    alignment: center;
+    spacing: 16px;
+    padding-bottom: 8px;
+    for icon in [@image-url("icons/bud-left.svg"), @image-url("icons/bud-right.svg")]: Rectangle {
+        width: 72px;
+        height: 72px;
+        border-radius: 36px;
+        background: Theme.fill;
+        Icon { size: 34px; source: icon; opacity: root.strength; }
+    }
+}
+
+component FitCard inherits Card {
+    in property <string> side;
+    in property <image> icon;
+    in property <int> fit;
+    horizontal-stretch: 1;
+    preferred-width: 100px;
+    min-width: 100px;
+    inset: 12px;
+    gap: 6px;
+    HorizontalLayout {
+        spacing: 5px;
+        VerticalLayout { alignment: center; Icon { size: 13px; source: root.icon; colorize: Theme.secondary; } }
+        Small { text: root.side; font-weight: 500; horizontal-stretch: 1; }
+    }
+    HorizontalLayout {
+        spacing: 5px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 14px;
+                source: root.fit == 0 ? @image-url("icons/circle-check.svg")
+                    : root.fit == 1 ? @image-url("icons/triangle-alert.svg") : @image-url("icons/circle-x.svg");
+                colorize: root.fit == 0 ? Theme.positive : root.fit == 1 ? Theme.accent : Theme.secondary;
+            }
+        }
+        Label {
+            horizontal-stretch: 1;
+            font-size: 12px;
+            font-weight: 600;
+            text: root.fit == 0 ? "Good seal" : root.fit == 1 ? "Try another tip" : "Not in ear";
+        }
+    }
+    Small {
+        wrap: word-wrap;
+        vertical-alignment: top;
+        vertical-stretch: 1;
+        text: root.fit == 0 ? "Nothing to change." : root.fit == 1 ? "Sound is leaking. Try one size up."
+            : "Put the earbud in and test again.";
+    }
+}
+
+component EarTipPage inherits VerticalLayout {
+    PageHeader { title: "Ear Tip Fit Test"; }
+    Stack {
+        if State.ear-tip != TipState.finished: Card {
+            BigBuds { strength: State.ear-tip == TipState.running ? 0.65 : State.ear-tip == TipState.failed ? 0.4 : 1; }
+            Label {
+                horizontal-alignment: center;
+                font-size: 15px;
+                font-weight: 600;
+                text: State.ear-tip == TipState.idle ? "Check your seal"
+                    : State.ear-tip == TipState.running ? "Listening…" : "No result";
+            }
+            if State.ear-tip == TipState.idle: VerticalLayout {
+                spacing: 8px;
+                for step[i] in ["Put both earbuds in your ears.", "Stay still and quiet.", "A short tone plays for about 5 seconds."]: HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        width: 20px;
+                        height: 20px;
+                        border-radius: 10px;
+                        background: Theme.fill;
+                        Small { text: i + 1; }
+                    }
+                    Label { text: step; font-size: 12px; horizontal-stretch: 1; }
+                }
+            }
+            if State.ear-tip != TipState.idle: Small {
+                font-size: 12px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+                text: State.ear-tip == TipState.running ? State.ear-tip-status
+                    : "The earbuds didn't report a seal. Make sure both are in your ears and try again.";
+            }
+            if State.ear-tip == TipState.running: bar := Rectangle {
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.track;
+                Rectangle {
+                    x: 0px;
+                    width: max(6px, bar.width * State.ear-tip-progress);
+                    border-radius: 3px;
+                    background: Theme.accent;
+                }
+            }
+        }
+        if State.ear-tip == TipState.finished: HorizontalLayout {
+            spacing: 8px;
+            FitCard { side: "Left"; icon: @image-url("icons/bud-left.svg"); fit: State.ear-tip-left; }
+            FitCard { side: "Right"; icon: @image-url("icons/bud-right.svg"); fit: State.ear-tip-right; }
+        }
+        if State.ear-tip == TipState.running: PillButton { text: "Cancel"; clicked => { Actions.reset-ear-tip(); } }
+        if State.ear-tip == TipState.idle || State.ear-tip == TipState.failed: PillButton {
+            primary: true;
+            text: State.ear-tip == TipState.idle ? "Start Test" : "Try Again";
+            icon: @image-url("icons/play.svg");
+            clicked => { Actions.start-ear-tip(); }
+        }
+        if State.ear-tip == TipState.finished: HorizontalLayout {
+            spacing: 8px;
+            PillButton { horizontal-stretch: 1; text: "Test Again"; clicked => { Actions.start-ear-tip(); } }
+            PillButton { horizontal-stretch: 1; primary: true; text: "Done"; clicked => { Nav.back(); } }
+        }
+    }
+}
+
+// MARK: Settings
+
+component Shortcut inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> keys;
+    Small { text: root.name; horizontal-stretch: 1; }
+    Rectangle {
+        border-radius: 5px;
+        background: Theme.fill;
+        HorizontalLayout {
+            padding: 3px;
+            padding-left: 6px;
+            padding-right: 6px;
+            Small { text: root.keys; color: Theme.label; font-weight: 500; }
+        }
+    }
+}
+
+component SettingsPage inherits VerticalLayout {
+    PageHeader { title: "Settings"; }
+    Stack {
+        Card {
+            Caption { text: "Tray Icon"; icon: @image-url("icons/battery-medium.svg"); }
+            Segmented {
+                items: [{ id: 0, label: "Icon only" }, { id: 1, label: "Average" }, { id: 2, label: "Lowest" }];
+                selected: State.tray-battery;
+                picked(mode) => { Actions.tray-battery(mode); }
+            }
+            Small { text: "Shows the battery level in the tray icon. Hover over it to see every level."; wrap: word-wrap; }
+        }
+        Card {
+            Caption { text: "General"; icon: @image-url("icons/settings.svg"); }
+            SwitchRow {
+                icon: @image-url("icons/bell.svg");
+                title: "Low Battery Alerts";
+                detail: "Notify at 20% and 10%";
+                checked: State.alerts;
+                toggled => { Actions.toggle-alerts(); }
+            }
+            Separator { }
+            SwitchRow {
+                icon: @image-url("icons/palette.svg");
+                title: "Use Windows Accent Color";
+                detail: "Instead of Nothing red";
+                checked: State.system-accent;
+                toggled => { Actions.toggle-system-accent(); }
+            }
+            Separator { }
+            SwitchRow {
+                icon: @image-url("icons/power.svg");
+                title: "Start with Windows";
+                detail: "Open in the tray when you sign in";
+                checked: State.autostart;
+                toggled => { Actions.toggle-autostart(); }
+            }
+        }
+        Card {
+            gap: 6px;
+            Caption { text: "Keyboard"; icon: @image-url("icons/keyboard.svg"); }
+            Shortcut { name: "Noise Cancel · Transparency · Off"; keys: "Ctrl 1–3"; }
+            Shortcut { name: "Equalizer"; keys: "Ctrl E"; }
+            Shortcut { name: "Quick Settings"; keys: "Ctrl K"; }
+            Shortcut { name: "Back"; keys: "Esc"; }
+        }
+        HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 4px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Small { text: "Nothing X for Windows"; color: Theme.label; font-weight: 500; }
+                Small { text: "Version " + State.version + " · Unofficial · Made with Slint"; }
+            }
+            PillButton { text: "Quit"; icon: @image-url("icons/power.svg"); clicked => { Actions.quit(); } }
+        }
+    }
+}
+
+// MARK: Window
+
+export component Panel inherits Window {
+    title: "Nothing X";
+    icon: @image-url("../assets/icon.png");
+    no-frame: true;
+    always-on-top: true;
+    width: 330px;
+    preferred-height: 560px;
+    background: Theme.panel;
+    default-font-size: 13px;
+    forward-focus: keys;
+
+    public function focus-keys() { keys.focus(); }
+
+    /// Height the current page needs.
+    out property <length> wanted: scroll.content-height;
+    changed wanted => { Actions.content-height(wanted); }
+
+    // A soft accent glow at the top.
+    Rectangle {
+        x: -230px;
+        y: -300px;
+        width: 560px;
+        height: 560px;
+        background: @radial-gradient(circle, Theme.accent.with-alpha(0.16) 0%, Theme.accent.with-alpha(0) 70%);
+    }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) { Nav.back(); return accept; }
+            if (!event.modifiers.control) { return reject; }
+            if (event.text == ",") { Nav.go(Page.settings); return accept; }
+            if (event.text == "q") { Actions.quit(); return accept; }
+            if (State.link != Link.connected) { return reject; }
+            if (event.text == "0") { Nav.go(Page.main); return accept; }
+            if (event.text == "k") { Nav.go(Page.quick); return accept; }
+            if (event.text == "e" && State.eq-presets.length > 0) { Nav.go(Page.equalizer); return accept; }
+            if (event.text == "1") { Actions.noise-mode(0); return accept; }
+            if (event.text == "2" && State.transparency) { Actions.noise-mode(1); return accept; }
+            if (event.text == "3") { Actions.noise-mode(2); return accept; }
+            reject
+        }
+        scroll := Flickable {
+            width: 100%;
+            height: 100%;
+            content-width: self.width;
+            content-height: content.preferred-height;
+            interactive: content.preferred-height > self.height;
+            content := VerticalLayout {
+                width: scroll.width;
+                height: self.preferred-height;
+                alignment: start;
+                if State.page == Page.main: MainPage { }
+                if State.page == Page.quick: QuickPage { }
+                if State.page == Page.spatial: SpatialPage { }
+                if State.page == Page.dual: DualPage { }
+                if State.page == Page.equalizer: EqualizerPage { refocus => { keys.focus(); } }
+                if State.page == Page.controls: ControlsPage { }
+                if State.page == Page.ear-tip: EarTipPage { }
+                if State.page == Page.settings: SettingsPage { }
+            }
+        }
+    }
+}

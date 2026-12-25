@@ -1,0 +1,493 @@
+// Theme and the building blocks every page is made from.
+
+export global Theme {
+    in property <bool> dark: true;
+    /// Text and icons on the panel.
+    in property <color> accent: #ff5a4d;
+    /// Fills with white content on top.
+    in property <color> accent-fill: #d92d20;
+
+    out property <color> ink: dark ? #ffffff : #000000;
+    out property <color> panel: dark ? #1f1f1f : #f0f0f1;
+    out property <color> label: dark ? #f5f5f5 : #1b1b1b;
+    out property <color> secondary: dark ? #a9a9a9 : #5f5f5f;
+    out property <color> tertiary: dark ? #7c7c7c : #8a8a8a;
+    out property <color> positive: dark ? #32d15f : #1f9d45;
+    out property <color> warning: #f59e0b;
+    out property <color> card: dark ? #ffffff.with-alpha(0.06) : #ffffff.with-alpha(0.75);
+    out property <color> rim: dark ? #ffffff.with-alpha(0.09) : #000000.with-alpha(0.07);
+    out property <color> fill: ink.with-alpha(dark ? 0.07 : 0.05);
+    out property <color> fill-strong: ink.with-alpha(dark ? 0.13 : 0.09);
+    out property <color> track: ink.with-alpha(dark ? 0.15 : 0.11);
+    out property <color> thumb: dark ? #5a5a5c : #ffffff;
+}
+
+export component Icon inherits Image {
+    in property <length> size: 15px;
+    width: size;
+    height: size;
+    colorize: Theme.label;
+}
+
+export component Label inherits Text {
+    color: Theme.label;
+    font-size: 13px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component Small inherits Text {
+    color: Theme.secondary;
+    font-size: 11px;
+    vertical-alignment: center;
+}
+
+/// Anything clickable: pointer, keyboard focus and accessibility in one place.
+export component Press inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> checkable;
+    in property <bool> checked;
+    out property <bool> hover: ta.has-hover && enabled;
+    out property <bool> pressed: ta.pressed;
+    callback clicked;
+
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-checkable: checkable;
+    accessible-checked: checked;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    @children
+    if fs.has-focus: Rectangle {
+        border-radius: root.border-radius;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+}
+
+export component Spinner inherits Rectangle {
+    in property <length> size: 12px;
+    width: size;
+    height: size;
+    Image {
+        width: 100%;
+        height: 100%;
+        source: @image-url("icons/spinner.svg");
+        colorize: Theme.secondary;
+        transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
+    }
+}
+
+export component Card inherits Rectangle {
+    in property <length> inset: 14px;
+    in property <length> gap: 10px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.rim;
+    border-radius: 16px;
+    VerticalLayout {
+        padding: root.inset;
+        spacing: root.gap;
+        @children
+    }
+}
+
+export component Caption inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> text;
+    in property <string> trailing;
+    in property <length> indent;
+    spacing: 6px;
+    padding-left: indent;
+    padding-right: indent;
+    VerticalLayout {
+        alignment: center;
+        Icon { size: 12px; source: root.icon; colorize: Theme.secondary; }
+    }
+    Small { text: root.text; font-weight: 600; horizontal-stretch: 1; }
+    if root.trailing != "": Small { text: root.trailing; }
+}
+
+export component Separator inherits Rectangle {
+    height: 1px;
+    background: Theme.rim;
+}
+
+/// Icon in a small rounded square.
+export component RowIcon inherits Rectangle {
+    in property <image> icon;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: Theme.fill;
+    Icon { size: 14px; source: root.icon; }
+}
+
+export component IconButton inherits Press {
+    in property <image> icon;
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
+    background: self.hover ? Theme.fill-strong : Theme.card;
+    border-width: 1px;
+    border-color: Theme.rim;
+    Icon { source: root.icon; }
+}
+
+export component PillButton inherits Press {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> primary;
+    label: text;
+    height: 30px;
+    border-radius: 15px;
+    background: primary ? Theme.accent-fill : self.hover ? Theme.fill-strong : Theme.fill;
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.rim;
+    opacity: self.enabled ? (self.pressed ? 0.8 : 1) : 0.45;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 6px;
+        alignment: center;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { size: 12px; source: root.icon; colorize: root.primary ? white : Theme.label; }
+        }
+        Label {
+            text: root.text;
+            font-weight: 500;
+            overflow: clip;
+            color: root.primary ? white : Theme.label;
+        }
+    }
+}
+
+export component Switch inherits Press {
+    checkable: true;
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: self.checked ? Theme.accent-fill : Theme.track;
+    opacity: self.enabled ? 1 : 0.45;
+    animate background { duration: 150ms; }
+    Rectangle {
+        x: root.checked ? 19px : 3px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: white;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+}
+
+/// Icon, title, detail and a switch.
+export component SwitchRow inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled;
+    spacing: 10px;
+    VerticalLayout {
+        alignment: center;
+        RowIcon { icon: root.icon; }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 1px;
+        Label { text: root.title; }
+        Small { text: root.detail; overflow: elide; }
+    }
+    VerticalLayout {
+        alignment: center;
+        Switch {
+            label: root.title;
+            checked: root.checked;
+            enabled: root.enabled;
+            clicked => { root.toggled(); }
+        }
+    }
+}
+
+/// Opens another page.
+export component NavRow inherits Press {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> detail;
+    label: title;
+    height: 40px;
+    border-radius: 10px;
+    background: self.hover ? Theme.fill : transparent;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            RowIcon { icon: root.icon; }
+        }
+        Label { text: root.title; overflow: clip; }
+        Small { text: root.detail; horizontal-alignment: right; overflow: elide; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Icon { size: 12px; source: @image-url("icons/chevron-right.svg"); colorize: Theme.tertiary; }
+        }
+    }
+}
+
+export struct Choice {
+    id: int,
+    label: string,
+    icon: image,
+}
+
+/// Segmented control with a thumb that glides to the selection. The pending
+/// option shows a spinner while the others dim.
+export component Segmented inherits Rectangle {
+    in property <[Choice]> items;
+    in property <int> selected: -1;
+    in property <bool> pending;
+    in property <bool> icons;
+    callback picked(int);
+
+    property <length> cell: (self.width - 6px) / max(items.length, 1);
+    pure function index() -> int {
+        items.length > 0 && items[0].id == selected ? 0
+            : items.length > 1 && items[1].id == selected ? 1
+            : items.length > 2 && items[2].id == selected ? 2
+            : items.length > 3 && items[3].id == selected ? 3 : -1
+    }
+
+    height: icons ? 56px : 32px;
+    border-radius: icons ? 14px : 16px;
+    background: Theme.fill;
+
+    if root.index() >= 0: Rectangle {
+        x: 3px + root.index() * root.cell;
+        y: 3px;
+        width: root.cell;
+        height: parent.height - 6px;
+        border-radius: root.border-radius - 3px;
+        background: Theme.thumb;
+        drop-shadow-blur: 4px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #000000.with-alpha(0.25);
+        animate x { duration: 180ms; easing: ease-out; }
+    }
+    for item[i] in root.items: Press {
+        property <bool> current: item.id == root.selected;
+        x: 3px + i * root.cell;
+        y: 3px;
+        width: root.cell;
+        height: parent.height - 6px;
+        border-radius: root.border-radius - 3px;
+        label: item.label;
+        checkable: true;
+        checked: current;
+        opacity: root.pending && !current ? 0.5 : 1;
+        clicked => { if (!root.pending) { root.picked(item.id); } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            if root.icons: HorizontalLayout {
+                alignment: center;
+                if root.pending && current: Spinner { size: 16px; }
+                if !(root.pending && current): Icon {
+                    size: 16px;
+                    source: item.icon;
+                    colorize: current ? Theme.accent : Theme.secondary;
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 4px;
+                if !root.icons && root.pending && current: VerticalLayout {
+                    alignment: center;
+                    Spinner { size: 10px; }
+                }
+                Small {
+                    text: item.label;
+                    color: current ? Theme.label : Theme.secondary;
+                    font-weight: current ? 600 : 500;
+                }
+            }
+        }
+    }
+}
+
+/// Slider with whole steps from `minimum` to `maximum`; fills from `origin`.
+export component StepSlider inherits Rectangle {
+    in property <string> label;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <int> origin: minimum;
+    in property <int> value;
+    in property <bool> ticks;
+    /// Report while dragging instead of on release.
+    in property <bool> live;
+    callback picked(int);
+
+    property <int> shown: ta.pressed && !live ? dragged : value;
+    property <int> dragged;
+    property <length> knob: 24px;
+    property <length> usable: self.width - knob;
+    pure function pos(v: int) -> length {
+        knob / 2 + usable * (v - minimum) / max(maximum - minimum, 1)
+    }
+    function drag() {
+        dragged = clamp(round((ta.mouse-x - knob / 2) / usable * (maximum - minimum)) + minimum, minimum, maximum);
+        if (live && dragged != value) { root.picked(dragged); }
+    }
+
+    height: 24px;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: value;
+    accessible-value-minimum: minimum;
+    accessible-value-maximum: maximum;
+    accessible-value-step: 1;
+    accessible-action-increment => { if (value < maximum) { root.picked(value + 1); } }
+    accessible-action-decrement => { if (value > minimum) { root.picked(value - 1); } }
+
+    ta := TouchArea {
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left) {
+                if (event.kind == PointerEventKind.down) {
+                    root.drag();
+                } else if (event.kind == PointerEventKind.up && !root.live && root.dragged != root.value) {
+                    root.picked(root.dragged);
+                }
+            }
+        }
+        moved => { root.drag(); }
+    }
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if ((event.text == Key.RightArrow || event.text == Key.UpArrow) && root.value < root.maximum) {
+                root.picked(root.value + 1);
+                return accept;
+            }
+            if ((event.text == Key.LeftArrow || event.text == Key.DownArrow) && root.value > root.minimum) {
+                root.picked(root.value - 1);
+                return accept;
+            }
+            reject
+        }
+    }
+    Rectangle {
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.track;
+    }
+    Rectangle {
+        property <length> a: root.origin == root.minimum ? 0px : root.pos(root.origin);
+        property <length> b: root.pos(root.shown);
+        x: min(a, b);
+        width: abs(b - a);
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.accent;
+    }
+    if root.ticks: Rectangle {
+        for i in root.maximum - root.minimum + 1: Rectangle {
+            x: root.pos(root.minimum + i) - 1.5px;
+            width: 3px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: root.minimum + i <= root.shown ? white : Theme.tertiary;
+        }
+    }
+    if root.origin != root.minimum: Rectangle {
+        x: root.pos(root.origin) - 1px;
+        width: 2px;
+        height: 12px;
+        background: Theme.tertiary;
+    }
+    Rectangle {
+        x: root.pos(root.shown) - self.width / 2;
+        width: root.knob;
+        height: 16px;
+        border-radius: 8px;
+        background: white;
+        border-width: fs.has-focus ? 2px : 0px;
+        border-color: Theme.accent;
+        drop-shadow-blur: 4px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #000000.with-alpha(0.35);
+    }
+}
+
+/// Info, tip or warning box.
+export component Tip inherits Card {
+    in property <image> icon: @image-url("icons/info.svg");
+    in property <string> title;
+    in property <string> text;
+    inset: 12px;
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            alignment: start;
+            Icon { size: 15px; source: root.icon; colorize: Theme.accent; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            if root.title != "": Small { text: root.title; color: Theme.label; font-weight: 600; }
+            Small { text: root.text; wrap: word-wrap; }
+        }
+    }
+}
+
+/// A checkmark row in a list.
+export component SelectRow inherits Press {
+    in property <string> text;
+    in property <string> detail;
+    in property <bool> selected;
+    in property <bool> pending;
+    label: text;
+    checkable: true;
+    checked: selected;
+    height: 32px;
+    border-radius: 10px;
+    background: selected ? Theme.fill-strong : self.hover ? Theme.fill : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            width: 14px;
+            if root.pending: Spinner { size: 12px; }
+            if !root.pending: Icon {
+                size: 13px;
+                source: @image-url("icons/check.svg");
+                colorize: Theme.accent;
+                opacity: root.selected ? 1 : 0;
+            }
+        }
+        Label { text: root.text; font-weight: root.selected ? 500 : 400; horizontal-stretch: 1; }
+        if root.detail != "": Small { text: root.detail; }
+    }
+}
